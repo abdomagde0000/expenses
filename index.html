@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#10b981">
+  <title>مصاريفي</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-container">
+    <main class="content-area">
+      <!-- VIEW 1: ADD / EDIT -->
+      <section id="view-add" data-view>
+        <h1 id="form-title">مصروف جديد</h1>
+        <form id="expense-form" novalidate>
+          <div class="amount-group">
+            <input id="amount" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0">
+            <span class="currency-label">ج.م</span>
+          </div>
+
+          <fieldset class="category-fieldset">
+            <legend class="section-legend">الفئة</legend>
+            <div class="category-grid">
+              <div class="category-option">
+                <input type="radio" id="cat-food" name="category" value="food">
+                <label for="cat-food" class="cat-tile cat-food-tile">
+                  <span class="tile-icon">🍔</span>
+                  <span class="tile-text">أكل وشرب</span>
+                </label>
+              </div>
+              <div class="category-option">
+                <input type="radio" id="cat-transport" name="category" value="transport">
+                <label for="cat-transport" class="cat-tile cat-transport-tile">
+                  <span class="tile-icon">🚗</span>
+                  <span class="tile-text">مواصلات</span>
+                </label>
+              </div>
+              <div class="category-option">
+                <input type="radio" id="cat-fun" name="category" value="fun">
+                <label for="cat-fun" class="cat-tile cat-fun-tile">
+                  <span class="tile-icon">🎉</span>
+                  <span class="tile-text">تسلية وخروجات</span>
+                </label>
+              </div>
+              <div class="category-option">
+                <input type="radio" id="cat-bills" name="category" value="bills">
+                <label for="cat-bills" class="cat-tile cat-bills-tile">
+                  <span class="tile-icon">📄</span>
+                  <span class="tile-text">فواتير (نت/كهربا)</span>
+                </label>
+              </div>
+            </div>
+          </fieldset>
+
+          <div class="field-group">
+            <label for="paidAt">التاريخ والوقت</label>
+            <input id="paidAt" type="datetime-local">
+          </div>
+
+          <fieldset class="method-fieldset">
+            <legend class="section-legend">طريقة الدفع</legend>
+            <div class="segmented-control">
+              <input type="radio" id="method-cash" name="method" value="cash" checked>
+              <label for="method-cash">كاش</label>
+
+              <input type="radio" id="method-card" name="method" value="card">
+              <label for="method-card">كارت</label>
+            </div>
+          </fieldset>
+
+          <p id="form-error" class="error" hidden></p>
+
+          <div class="form-actions">
+            <button id="save-btn" type="submit">حفظ</button>
+            <button id="cancel-edit-btn" type="button" hidden>إلغاء التعديل</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- VIEW 2: LIST -->
+      <section id="view-list" data-view hidden>
+        <h1>المصاريف</h1>
+        <div id="expense-list"></div>
+        <p id="empty-state" hidden>لسه مفيش مصاريف. ضيف أول مصروف!</p>
+
+        <template id="day-heading-tpl">
+          <h2 class="day-heading">
+            <span class="js-day-label"></span>
+            <span class="js-day-total"></span>
+          </h2>
+        </template>
+
+        <template id="expense-item-tpl">
+          <article class="expense-item">
+            <span class="cat-dot js-cat-dot"></span>
+            <div class="item-main">
+              <strong class="js-category"></strong>
+              <small class="js-time"></small>
+            </div>
+            <div class="item-side">
+              <strong class="js-amount"></strong>
+              <small class="js-method"></small>
+            </div>
+            <div class="item-actions">
+              <button class="js-edit" type="button" aria-label="تعديل">✏️</button>
+              <button class="js-delete" type="button" aria-label="حذف">🗑️</button>
+            </div>
+          </article>
+        </template>
+
+        <dialog id="confirm-dialog">
+          <p>تحذف المصروف ده؟</p>
+          <div class="dialog-actions">
+            <button id="confirm-yes">حذف</button>
+            <button id="confirm-no">إلغاء</button>
+          </div>
+        </dialog>
+      </section>
+
+      <!-- VIEW 3: MONTH SUMMARY -->
+      <section id="view-summary" data-view hidden>
+        <div class="month-switcher">
+          <button id="prev-month" aria-label="الشهر السابق">›</button>
+          <span id="month-label"></span>
+          <button id="next-month" aria-label="الشهر التالي">‹</button>
+        </div>
+
+        <div class="summary-cards">
+          <div class="summary-card total-card">
+            <span class="summary-card-label">إجمالي الشهر</span>
+            <span id="month-total" class="summary-card-value"></span>
+          </div>
+
+          <div class="split-cards">
+            <div class="summary-card">
+              <span class="summary-card-label">كاش</span>
+              <span id="month-cash" class="summary-card-value"></span>
+            </div>
+            <div class="summary-card">
+              <span class="summary-card-label">كارت</span>
+              <span id="month-card" class="summary-card-value"></span>
+            </div>
+          </div>
+        </div>
+
+        <div id="category-breakdown" hidden></div>
+      </section>
+    </main>
+
+    <nav class="bottom-nav">
+      <button data-nav="add" class="active">إضافة</button>
+      <button data-nav="list">المصاريف</button>
+      <button data-nav="summary">الملخص</button>
+    </nav>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

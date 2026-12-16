@@ -1,0 +1,455 @@
+(() => {
+  'use strict';
+
+  // ---------- Constants ----------
+  const STORAGE_KEY = 'expenses_v1';
+  const CATEGORIES = {
+    food: 'أكل وشرب',
+    transport: 'مواصلات',
+    fun: 'تسلية وخروجات',
+    bills: 'فواتير (نت/كهربا)'
+  };
+  const METHODS = { cash: 'كاش', card: 'كارت' };
+  const MAX_AMOUNT = 100000000;
+  const LOCALE = 'ar-EG-u-nu-latn'; // Arabic, Western digits 0-9
+
+  const $ = (sel) => document.querySelector(sel);
+  const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+  // ---------- State ----------
+  let expenses = [];
+  let editingId = null;
+  let pendingDeleteId = null;
+  let currentView = 'add';
+  let summaryMonth = monthStart(new Date());
+
+  // ---------- Date helpers (all dates are stored as local "YYYY-MM-DDTHH:mm") ----------
+  const pad = (n) => String(n).padStart(2, '0');
+
+  function toLocalInput(d) {
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
+      'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+
+  function dayKey(d) {
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  }
+
+  function monthKey(d) {
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1);
+  }
+
+  function monthStart(d) {
+    return new Date(d.getFullYear(), d.getMonth(), 1);
+  }
+
+  function parseLocal(str) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(str || '');
+    if (!m) return null;
+    const d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+    return isNaN(d.getTime()) ? null : d;
+  }
+
+  // ---------- Formatting ----------
+  const numberFmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+
+  function money(n) {
+    return numberFmt.format(n) + ' ج.م';
+  }
+
+  function safeLocale(fn, fallback) {
+    try { return fn(); } catch (e) { return fallback; }
+  }
+
+  function formatTime(d) {
+    return safeLocale(
+      () => d.toLocaleTimeString(LOCALE, { hour: 'numeric', minute: '2-digit' }),
+      pad(d.getHours()) + ':' + pad(d.getMinutes())
+    );
+  }
+
+  function formatDayLabel(d) {
+    const today = new Date();
+    const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+    if (dayKey(d) === dayKey(today)) return 'النهارده';
+    if (dayKey(d) === dayKey(yesterday)) return 'امبارح';
+    return safeLocale(
+      () => d.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' }),
+      dayKey(d)
+    );
+  }
+
+  function formatMonthLabel(d) {
+    return safeLocale(
+      () => d.toLocaleDateString(LOCALE, { month: 'long', year: 'numeric' }),
+      monthKey(d)
+    );
+  }
+
+  // ---------- Storage ----------
+  function isValidExpense(x) {
+    return x && typeof x === 'object' &&
+      typeof x.id === 'string' &&
+      typeof x.amount === 'number' && isFinite(x.amount) && x.amount > 0 &&
+      Object.prototype.hasOwnProperty.call(CATEGORIES, x.category) &&
+      Object.prototype.hasOwnProperty.call(METHODS, x.method) &&
+      parseLocal(x.paidAt) !== null;
+  }
+
+  function loadExpenses() {
+    let raw = null;
+    try {
+      raw = localStorage.getItem(STORAGE_KEY);
+    } catch (e) {
+      return [];
+    }
+    if (!raw) return [];
+    try {
+      const data = JSON.parse(raw);
+      if (!Array.isArray(data)) throw new Error('not an array');
+      return data.filter(isValidExpense);
+    } catch (e) {
+      // Corrupted data: keep a copy so nothing is silently lost, then start clean.
+      try { localStorage.setItem(STORAGE_KEY + '_corrupt_' + Date.now(), raw); } catch (e2) { /* ignore */ }
+      return [];
+    }
+  }
+
+  function saveExpenses() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(expenses));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function newId() {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+      return window.crypto.randomUUID();
+    }
+    return 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+  }
+
+  // ---------- Toast ----------
+  let toastEl = null;
+  let toastTimer = null;
+
+  function toast(message) {
+    if (!toastEl) {
+      toastEl = document.createElement('div');
+      toastEl.className = 'toast';
+      toastEl.setAttribute('role', 'status');
+      document.body.appendChild(toastEl);
+    }
+    toastEl.textContent = message;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1800);
+  }
+
+  // ---------- Navigation ----------
+  function setView(name) {
+    if (currentView === 'add' && name !== 'add' && editingId) {
+      resetForm(); // leaving the screen cancels an unfinished edit
+    }
+    currentView = name;
+    $$('[data-view]').forEach((section) => {
+      section.hidden = section.id !== 'view-' + name;
+    });
+    $$('[data-nav]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.nav === name);
+    });
+    if (name === 'add' && !editingId && !$('#amount').value) {
+      $('#paidAt').value = toLocalInput(new Date());
+    }
+    if (name === 'list') renderList();
+    if (name === 'summary') renderSummary();
+    window.scrollTo(0, 0);
+  }
+
+  // ---------- Form ----------
+  const form = $('#expense-form');
+  const amountInput = $('#amount');
+  const paidAtInput = $('#paidAt');
+  const errorEl = $('#form-error');
+  const saveBtn = $('#save-btn');
+  const cancelBtn = $('#cancel-edit-btn');
+  const formTitle = $('#form-title');
+
+  function showError(message) {
+    errorEl.textContent = message;
+    errorEl.hidden = false;
+  }
+
+  function clearError() {
+    errorEl.textContent = '';
+    errorEl.hidden = true;
+  }
+
+  function resetForm() {
+    editingId = null;
+    form.reset(); // radio defaults come back (method = cash), category = none
+    amountInput.value = '';
+    paidAtInput.value = toLocalInput(new Date());
+    formTitle.textContent = 'مصروف جديد';
+    saveBtn.textContent = 'حفظ';
+    cancelBtn.hidden = true;
+    clearError();
+  }
+
+  function readForm() {
+    const rawAmount = amountInput.value.trim();
+    const amount = Math.round(Number(rawAmount) * 100) / 100;
+    const catEl = form.querySelector('input[name="category"]:checked');
+    const methodEl = form.querySelector('input[name="method"]:checked');
+    const paidAt = paidAtInput.value;
+
+    if (!rawAmount || !isFinite(amount) || amount <= 0) {
+      return { error: 'اكتب المبلغ (لازم يكون أكبر من صفر)' };
+    }
+    if (amount >= MAX_AMOUNT) {
+      return { error: 'المبلغ كبير قوي، اتأكد منه' };
+    }
+    if (!catEl) return { error: 'اختار التصنيف' };
+    if (!parseLocal(paidAt)) return { error: 'اختار التاريخ والوقت' };
+    if (!methodEl) return { error: 'اختار طريقة الدفع' };
+
+    return { value: { amount, category: catEl.value, paidAt, method: methodEl.value } };
+  }
+
+  function startEdit(id) {
+    const item = expenses.find((e) => e.id === id);
+    if (!item) return;
+    editingId = id;
+    amountInput.value = String(item.amount);
+    const catEl = form.querySelector('input[name="category"][value="' + item.category + '"]');
+    const methodEl = form.querySelector('input[name="method"][value="' + item.method + '"]');
+    if (catEl) catEl.checked = true;
+    if (methodEl) methodEl.checked = true;
+    paidAtInput.value = item.paidAt;
+    formTitle.textContent = 'تعديل مصروف';
+    saveBtn.textContent = 'حفظ التعديل';
+    cancelBtn.hidden = false;
+    clearError();
+    setView('add');
+  }
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    clearError();
+    const result = readForm();
+    if (result.error) {
+      showError(result.error);
+      return;
+    }
+    const data = result.value;
+    const nowIso = toLocalInput(new Date());
+    const previous = expenses.slice();
+    const wasEditing = !!editingId;
+
+    if (wasEditing) {
+      const idx = expenses.findIndex((e) => e.id === editingId);
+      if (idx === -1) {
+        resetForm();
+        showError('المصروف ده اتحذف، جرّب تضيفه من جديد');
+        return;
+      }
+      expenses[idx] = Object.assign({}, expenses[idx], data, { updatedAt: nowIso });
+    } else {
+      expenses.push(Object.assign({ id: newId() }, data, { createdAt: nowIso, updatedAt: nowIso }));
+    }
+
+    if (!saveExpenses()) {
+      expenses = previous;
+      showError('معرفتش أحفظ على الموبايل. اتأكد إن في مساحة وإن المتصفح مش في وضع التصفح الخفي');
+      return;
+    }
+
+    resetForm();
+    if (wasEditing) {
+      toast('اتعدّل ✓');
+      setView('list');
+    } else {
+      toast('اتحفظ ✓');
+    }
+  });
+
+  cancelBtn.addEventListener('click', () => {
+    resetForm();
+    setView('list');
+  });
+
+  // ---------- List ----------
+  const listEl = $('#expense-list');
+  const emptyEl = $('#empty-state');
+  const itemTpl = $('#expense-item-tpl');
+  const dayTpl = $('#day-heading-tpl');
+
+  function sortedExpenses() {
+    return expenses.slice().sort((a, b) => {
+      if (a.paidAt !== b.paidAt) return a.paidAt < b.paidAt ? 1 : -1;
+      return (a.createdAt || '') < (b.createdAt || '') ? 1 : -1;
+    });
+  }
+
+  function renderList() {
+    listEl.textContent = '';
+    emptyEl.hidden = expenses.length > 0;
+    if (!expenses.length) return;
+
+    const groups = new Map();
+    sortedExpenses().forEach((item) => {
+      const key = item.paidAt.slice(0, 10);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(item);
+    });
+
+    const frag = document.createDocumentFragment();
+    groups.forEach((items, key) => {
+      const date = parseLocal(key + 'T00:00');
+      const total = items.reduce((sum, i) => sum + i.amount, 0);
+
+      const heading = dayTpl.content.firstElementChild.cloneNode(true);
+      heading.querySelector('.js-day-label').textContent = formatDayLabel(date);
+      heading.querySelector('.js-day-total').textContent = money(Math.round(total * 100) / 100);
+      frag.appendChild(heading);
+
+      items.forEach((item) => {
+        const row = itemTpl.content.firstElementChild.cloneNode(true);
+        row.classList.add('cat-' + item.category);
+        row.dataset.id = item.id;
+        row.querySelector('.js-category').textContent = CATEGORIES[item.category];
+        row.querySelector('.js-time').textContent = formatTime(parseLocal(item.paidAt));
+        row.querySelector('.js-amount').textContent = money(item.amount);
+        row.querySelector('.js-method').textContent = METHODS[item.method];
+        frag.appendChild(row);
+      });
+    });
+    listEl.appendChild(frag);
+  }
+
+  listEl.addEventListener('click', (event) => {
+    const row = event.target.closest('.expense-item');
+    if (!row) return;
+    const id = row.dataset.id;
+    if (event.target.closest('.js-edit')) {
+      startEdit(id);
+    } else if (event.target.closest('.js-delete')) {
+      askDelete(id);
+    }
+  });
+
+  // ---------- Delete (with confirmation) ----------
+  const dialog = $('#confirm-dialog');
+
+  function deleteExpense(id) {
+    const previous = expenses.slice();
+    expenses = expenses.filter((e) => e.id !== id);
+    if (!saveExpenses()) {
+      expenses = previous;
+      toast('معرفتش أحذف، جرّب تاني');
+      return;
+    }
+    renderList();
+    toast('اتحذف ✓');
+  }
+
+  function askDelete(id) {
+    pendingDeleteId = id;
+    if (dialog && typeof dialog.showModal === 'function') {
+      dialog.showModal();
+    } else if (window.confirm('تحذف المصروف ده؟')) {
+      deleteExpense(id);
+      pendingDeleteId = null;
+    } else {
+      pendingDeleteId = null;
+    }
+  }
+
+  $('#confirm-yes').addEventListener('click', () => {
+    const id = pendingDeleteId;
+    pendingDeleteId = null;
+    if (dialog.open) dialog.close();
+    if (id) deleteExpense(id);
+  });
+
+  $('#confirm-no').addEventListener('click', () => {
+    pendingDeleteId = null;
+    if (dialog.open) dialog.close();
+  });
+
+  dialog.addEventListener('close', () => { pendingDeleteId = null; });
+
+  // ---------- Month summary ----------
+  function renderSummary() {
+    const key = monthKey(summaryMonth);
+    let total = 0;
+    let cash = 0;
+    let card = 0;
+    expenses.forEach((e) => {
+      if (e.paidAt.slice(0, 7) !== key) return;
+      total += e.amount;
+      if (e.method === 'cash') cash += e.amount;
+      else card += e.amount;
+    });
+    const round2 = (n) => Math.round(n * 100) / 100;
+
+    $('#month-label').textContent = formatMonthLabel(summaryMonth);
+    $('#month-total').textContent = money(round2(total));
+    $('#month-cash').textContent = money(round2(cash));
+    $('#month-card').textContent = money(round2(card));
+    $('#next-month').disabled = summaryMonth >= monthStart(new Date());
+  }
+
+  $('#prev-month').addEventListener('click', () => {
+    summaryMonth = new Date(summaryMonth.getFullYear(), summaryMonth.getMonth() - 1, 1);
+    renderSummary();
+  });
+
+  $('#next-month').addEventListener('click', () => {
+    const next = new Date(summaryMonth.getFullYear(), summaryMonth.getMonth() + 1, 1);
+    if (next > monthStart(new Date())) return;
+    summaryMonth = next;
+    renderSummary();
+  });
+
+  // ---------- Wiring ----------
+  $$('[data-nav]').forEach((btn) => {
+    btn.addEventListener('click', () => setView(btn.dataset.nav));
+  });
+
+  // Keep the default date/time fresh if the app sat in the background with an empty form.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && !editingId && !amountInput.value) {
+      paidAtInput.value = toLocalInput(new Date());
+    }
+  });
+
+  // Another tab/window changed the data.
+  window.addEventListener('storage', (event) => {
+    if (event.key !== STORAGE_KEY) return;
+    expenses = loadExpenses();
+    if (currentView === 'list') renderList();
+    if (currentView === 'summary') renderSummary();
+  });
+
+  // ---------- Start ----------
+  expenses = loadExpenses();
+  resetForm();
+  setView('add');
+
+  // Ask the browser not to evict our data when storage is tight.
+  try {
+    if (navigator.storage && typeof navigator.storage.persist === 'function') {
+      navigator.storage.persist();
+    }
+  } catch (e) { /* ignore */ }
+
+  // Offline support (only works over https or localhost).
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch(() => { /* offline mode unavailable, app still works */ });
+    });
+  }
+})();
