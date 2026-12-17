@@ -53,8 +53,27 @@
                   <span class="tile-text">فواتير (نت/كهربا)</span>
                 </label>
               </div>
+              <div class="category-option">
+                <input type="radio" id="cat-gifts" name="category" value="gifts">
+                <label for="cat-gifts" class="cat-tile cat-gifts-tile">
+                  <span class="tile-icon">🎁</span>
+                  <span class="tile-text">هدايا</span>
+                </label>
+              </div>
+              <div class="category-option">
+                <input type="radio" id="cat-other" name="category" value="other">
+                <label for="cat-other" class="cat-tile cat-other-tile">
+                  <span class="tile-icon">✏️</span>
+                  <span class="tile-text">أخرى (اكتبها)</span>
+                </label>
+              </div>
             </div>
           </fieldset>
+
+          <div class="field-group" id="custom-label-group" hidden>
+            <label for="customLabel">اكتب إيه المصروف ده</label>
+            <input id="customLabel" type="text" maxlength="30" placeholder="مثلاً: صيانة موبايل" autocomplete="off">
+          </div>
 
           <div class="field-group">
             <label for="paidAt">التاريخ والوقت</label>
@@ -71,6 +90,11 @@
               <label for="method-card">كارت</label>
             </div>
           </fieldset>
+
+          <div class="field-group">
+            <label for="note">ملاحظة (اختياري)</label>
+            <textarea id="note" rows="2" maxlength="200" placeholder="مثلاً: غدا مع الأصحاب"></textarea>
+          </div>
 
           <p id="form-error" class="error" hidden></p>
 
@@ -100,6 +124,7 @@
             <div class="item-main">
               <strong class="js-category"></strong>
               <small class="js-time"></small>
+              <small class="js-note" hidden></small>
             </div>
             <div class="item-side">
               <strong class="js-amount"></strong>
@@ -123,15 +148,23 @@
 
       <!-- VIEW 3: MONTH SUMMARY -->
       <section id="view-summary" data-view hidden>
+        <div class="segmented-control period-switch">
+          <input type="radio" id="period-week" name="period" value="week">
+          <label for="period-week">أسبوع</label>
+
+          <input type="radio" id="period-month" name="period" value="month" checked>
+          <label for="period-month">شهر</label>
+        </div>
+
         <div class="month-switcher">
-          <button id="prev-month" aria-label="الشهر السابق">›</button>
+          <button id="prev-month" aria-label="الفترة السابقة">›</button>
           <span id="month-label"></span>
-          <button id="next-month" aria-label="الشهر التالي">‹</button>
+          <button id="next-month" aria-label="الفترة التالية">‹</button>
         </div>
 
         <div class="summary-cards">
           <div class="summary-card total-card">
-            <span class="summary-card-label">إجمالي الشهر</span>
+            <span id="summary-total-label" class="summary-card-label">إجمالي الشهر</span>
             <span id="month-total" class="summary-card-value"></span>
           </div>
 

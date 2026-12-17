@@ -7,10 +7,15 @@
     food: 'أكل وشرب',
     transport: 'مواصلات',
     fun: 'تسلية وخروجات',
-    bills: 'فواتير (نت/كهربا)'
+    bills: 'فواتير (نت/كهربا)',
+    gifts: 'هدايا',
+    other: 'أخرى'
   };
   const METHODS = { cash: 'كاش', card: 'كارت' };
   const MAX_AMOUNT = 100000000;
+  const MAX_NOTE = 200;
+  const MAX_LABEL = 30;
+  const PERIOD_KEY = 'expenses_period';
   const LOCALE = 'ar-EG-u-nu-latn'; // Arabic, Western digits 0-9
 
   const $ = (sel) => document.querySelector(sel);
@@ -21,7 +26,8 @@
   let editingId = null;
   let pendingDeleteId = null;
   let currentView = 'add';
-  let summaryMonth = monthStart(new Date());
+  let summaryPeriod = 'month'; // 'month' | 'week'
+  let summaryRef = new Date();  // any date inside the period being viewed
 
   // ---------- Date helpers (all dates are stored as local "YYYY-MM-DDTHH:mm") ----------
   const pad = (n) => String(n).padStart(2, '0');
@@ -41,6 +47,23 @@
 
   function monthStart(d) {
     return new Date(d.getFullYear(), d.getMonth(), 1);
+  }
+
+  // Week = Saturday to Friday
+  function weekStart(d) {
+    const back = (d.getDay() + 1) % 7; // Sat->0, Sun->1 ... Fri->6
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate() - back);
+  }
+
+  function periodRange(period, ref) {
+    if (period === 'week') {
+      const start = weekStart(ref);
+      const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6);
+      return { start, end };
+    }
+    const start = monthStart(ref);
+    const end = new Date(start.getFullYear(), start.getMonth() + 1, 0);
+    return { start, end };
   }
 
   function parseLocal(str) {
@@ -79,6 +102,14 @@
     );
   }
 
+  function formatWeekLabel(start, end) {
+    const full = (d) => d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'long' });
+    return safeLocale(() => {
+      if (start.getMonth() === end.getMonth()) return start.getDate() + ' – ' + full(end);
+      return full(start) + ' – ' + full(end);
+    }, dayKey(start) + ' – ' + dayKey(end));
+  }
+
   function formatMonthLabel(d) {
     return safeLocale(
       () => d.toLocaleDateString(LOCALE, { month: 'long', year: 'numeric' }),
@@ -93,6 +124,8 @@
       typeof x.amount === 'number' && isFinite(x.amount) && x.amount > 0 &&
       Object.prototype.hasOwnProperty.call(CATEGORIES, x.category) &&
       Object.prototype.hasOwnProperty.call(METHODS, x.method) &&
+      (x.note === undefined || typeof x.note === 'string') &&
+      (x.customLabel === undefined || typeof x.customLabel === 'string') &&
       parseLocal(x.paidAt) !== null;
   }
 
@@ -176,6 +209,14 @@
   const saveBtn = $('#save-btn');
   const cancelBtn = $('#cancel-edit-btn');
   const formTitle = $('#form-title');
+  const noteInput = $('#note');
+  const customGroup = $('#custom-label-group');
+  const customInput = $('#customLabel');
+
+  function toggleCustomLabel() {
+    const checked = form.querySelector('input[name="category"]:checked');
+    customGroup.hidden = !(checked && checked.value === 'other');
+  }
 
   function showError(message) {
     errorEl.textContent = message;
@@ -191,6 +232,9 @@
     editingId = null;
     form.reset(); // radio defaults come back (method = cash), category = none
     amountInput.value = '';
+    noteInput.value = '';
+    customInput.value = '';
+    toggleCustomLabel();
     paidAtInput.value = toLocalInput(new Date());
     formTitle.textContent = 'مصروف جديد';
     saveBtn.textContent = 'حفظ';
@@ -215,7 +259,10 @@
     if (!parseLocal(paidAt)) return { error: 'اختار التاريخ والوقت' };
     if (!methodEl) return { error: 'اختار طريقة الدفع' };
 
-    return { value: { amount, category: catEl.value, paidAt, method: methodEl.value } };
+    const note = noteInput.value.trim().slice(0, MAX_NOTE);
+    const customLabel = catEl.value === 'other' ? customInput.value.trim().slice(0, MAX_LABEL) : '';
+
+    return { value: { amount, category: catEl.value, paidAt, method: methodEl.value, note, customLabel } };
   }
 
   function startEdit(id) {
@@ -228,6 +275,9 @@
     if (catEl) catEl.checked = true;
     if (methodEl) methodEl.checked = true;
     paidAtInput.value = item.paidAt;
+    noteInput.value = item.note || '';
+    customInput.value = item.customLabel || '';
+    toggleCustomLabel();
     formTitle.textContent = 'تعديل مصروف';
     saveBtn.textContent = 'حفظ التعديل';
     cancelBtn.hidden = false;
@@ -247,6 +297,11 @@
     const nowIso = toLocalInput(new Date());
     const previous = expenses.slice();
     const wasEditing = !!editingId;
+    const cleanup = (rec) => {
+      if (!rec.note) delete rec.note;
+      if (rec.category !== 'other' || !rec.customLabel) delete rec.customLabel;
+      return rec;
+    };
 
     if (wasEditing) {
       const idx = expenses.findIndex((e) => e.id === editingId);
@@ -255,9 +310,9 @@
         showError('المصروف ده اتحذف، جرّب تضيفه من جديد');
         return;
       }
-      expenses[idx] = Object.assign({}, expenses[idx], data, { updatedAt: nowIso });
+      expenses[idx] = cleanup(Object.assign({}, expenses[idx], data, { updatedAt: nowIso }));
     } else {
-      expenses.push(Object.assign({ id: newId() }, data, { createdAt: nowIso, updatedAt: nowIso }));
+      expenses.push(cleanup(Object.assign({ id: newId() }, data, { createdAt: nowIso, updatedAt: nowIso })));
     }
 
     if (!saveExpenses()) {
@@ -278,6 +333,13 @@
   cancelBtn.addEventListener('click', () => {
     resetForm();
     setView('list');
+  });
+
+  form.addEventListener('change', (event) => {
+    if (event.target && event.target.name === 'category') {
+      toggleCustomLabel();
+      if (event.target.value === 'other') customInput.focus();
+    }
   });
 
   // ---------- List ----------
@@ -319,7 +381,15 @@
         const row = itemTpl.content.firstElementChild.cloneNode(true);
         row.classList.add('cat-' + item.category);
         row.dataset.id = item.id;
-        row.querySelector('.js-category').textContent = CATEGORIES[item.category];
+        row.querySelector('.js-category').textContent =
+          item.category === 'other' && item.customLabel
+            ? CATEGORIES.other + ' · ' + item.customLabel
+            : CATEGORIES[item.category];
+        const noteEl = row.querySelector('.js-note');
+        if (item.note) {
+          noteEl.textContent = item.note;
+          noteEl.hidden = false;
+        }
         row.querySelector('.js-time').textContent = formatTime(parseLocal(item.paidAt));
         row.querySelector('.js-amount').textContent = money(item.amount);
         row.querySelector('.js-method').textContent = METHODS[item.method];
@@ -381,38 +451,69 @@
 
   dialog.addEventListener('close', () => { pendingDeleteId = null; });
 
-  // ---------- Month summary ----------
+  // ---------- Summary (week or month) ----------
   function renderSummary() {
-    const key = monthKey(summaryMonth);
+    const range = periodRange(summaryPeriod, summaryRef);
+    const from = dayKey(range.start);
+    const to = dayKey(range.end);
     let total = 0;
     let cash = 0;
     let card = 0;
     expenses.forEach((e) => {
-      if (e.paidAt.slice(0, 7) !== key) return;
+      const day = e.paidAt.slice(0, 10);
+      if (day < from || day > to) return;
       total += e.amount;
       if (e.method === 'cash') cash += e.amount;
       else card += e.amount;
     });
     const round2 = (n) => Math.round(n * 100) / 100;
 
-    $('#month-label').textContent = formatMonthLabel(summaryMonth);
+    $('#month-label').textContent = summaryPeriod === 'week'
+      ? formatWeekLabel(range.start, range.end)
+      : formatMonthLabel(range.start);
+    $('#summary-total-label').textContent = summaryPeriod === 'week' ? 'إجمالي الأسبوع' : 'إجمالي الشهر';
     $('#month-total').textContent = money(round2(total));
     $('#month-cash').textContent = money(round2(cash));
     $('#month-card').textContent = money(round2(card));
-    $('#next-month').disabled = summaryMonth >= monthStart(new Date());
+
+    const current = periodRange(summaryPeriod, new Date());
+    $('#next-month').disabled = range.start >= current.start;
+
+    const radio = document.getElementById('period-' + summaryPeriod);
+    if (radio) radio.checked = true;
   }
 
-  $('#prev-month').addEventListener('click', () => {
-    summaryMonth = new Date(summaryMonth.getFullYear(), summaryMonth.getMonth() - 1, 1);
+  function shiftPeriod(direction) {
+    if (summaryPeriod === 'week') {
+      summaryRef = new Date(summaryRef.getFullYear(), summaryRef.getMonth(), summaryRef.getDate() + 7 * direction);
+    } else {
+      summaryRef = new Date(summaryRef.getFullYear(), summaryRef.getMonth() + direction, 1);
+    }
     renderSummary();
-  });
+  }
+
+  $('#prev-month').addEventListener('click', () => shiftPeriod(-1));
 
   $('#next-month').addEventListener('click', () => {
-    const next = new Date(summaryMonth.getFullYear(), summaryMonth.getMonth() + 1, 1);
-    if (next > monthStart(new Date())) return;
-    summaryMonth = next;
-    renderSummary();
+    const next = periodRange(summaryPeriod, summaryPeriod === 'week'
+      ? new Date(summaryRef.getFullYear(), summaryRef.getMonth(), summaryRef.getDate() + 7)
+      : new Date(summaryRef.getFullYear(), summaryRef.getMonth() + 1, 1));
+    if (next.start > periodRange(summaryPeriod, new Date()).start) return;
+    shiftPeriod(1);
   });
+
+  $$('input[name="period"]').forEach((radio) => {
+    radio.addEventListener('change', () => {
+      if (!radio.checked) return;
+      summaryPeriod = radio.value === 'week' ? 'week' : 'month';
+      try { localStorage.setItem(PERIOD_KEY, summaryPeriod); } catch (e) { /* ignore */ }
+      renderSummary();
+    });
+  });
+
+  try {
+    if (localStorage.getItem(PERIOD_KEY) === 'week') summaryPeriod = 'week';
+  } catch (e) { /* ignore */ }
 
   // ---------- Wiring ----------
   $$('[data-nav]').forEach((btn) => {

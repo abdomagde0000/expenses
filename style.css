@@ -20,6 +20,10 @@
   --cat-fun-bg: #f5f3ff;
   --cat-bills: #eab308;
   --cat-bills-bg: #fefce8;
+  --cat-gifts: #ec4899;
+  --cat-gifts-bg: #fdf2f8;
+  --cat-other: #64748b;
+  --cat-other-bg: #f1f5f9;
 
   --nav-height: 64px;
   --radius-sm: 8px;
@@ -51,6 +55,10 @@
     --cat-fun-bg: #2e1065;
     --cat-bills: #facc15;
     --cat-bills-bg: #422006;
+    --cat-gifts: #f472b6;
+    --cat-gifts-bg: #500724;
+    --cat-other: #cbd5e1;
+    --cat-other-bg: #334155;
   }
 }
 
@@ -76,6 +84,10 @@
   --cat-fun-bg: #2e1065;
   --cat-bills: #facc15;
   --cat-bills-bg: #422006;
+    --cat-gifts: #f472b6;
+    --cat-gifts-bg: #500724;
+    --cat-other: #cbd5e1;
+    --cat-other-bg: #334155;
 }
 
 *, *::before, *::after {
@@ -272,6 +284,8 @@ h1 {
 .cat-transport-tile { --current-cat: var(--cat-transport); --current-cat-bg: var(--cat-transport-bg); }
 .cat-fun-tile { --current-cat: var(--cat-fun); --current-cat-bg: var(--cat-fun-bg); }
 .cat-bills-tile { --current-cat: var(--cat-bills); --current-cat-bg: var(--cat-bills-bg); }
+.cat-gifts-tile { --current-cat: var(--cat-gifts); --current-cat-bg: var(--cat-gifts-bg); }
+.cat-other-tile { --current-cat: var(--cat-other); --current-cat-bg: var(--cat-other-bg); }
 
 .category-option input[type="radio"]:checked + .cat-tile {
   border-color: var(--current-cat);
@@ -428,6 +442,8 @@ h1 {
 .cat-transport .cat-dot { background-color: var(--cat-transport); }
 .cat-fun .cat-dot { background-color: var(--cat-fun); }
 .cat-bills .cat-dot { background-color: var(--cat-bills); }
+.cat-gifts .cat-dot { background-color: var(--cat-gifts); }
+.cat-other .cat-dot { background-color: var(--cat-other); }
 
 .item-main {
   flex: 1;
@@ -564,6 +580,36 @@ dialog#confirm-dialog p {
 
 .summary-card-label { font-size: 14px; font-weight: 600; color: var(--text-muted); }
 .summary-card-value { font-size: 20px; font-weight: 700; color: var(--text-main); }
+
+/* Additions: textarea, notes, period switch */
+.field-group textarea {
+  min-height: 72px;
+  padding: 10px 14px;
+  background-color: var(--surface-color);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1.5;
+  resize: vertical;
+  outline: none;
+}
+
+.field-group textarea:focus { border-color: var(--accent); }
+
+.item-main .js-note {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--text-muted);
+  font-style: italic;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.period-switch { margin-bottom: 20px; }
+
+#month-label { text-align: center; }
 
 /* Toast (added by the lead engineer) */
 .toast {
