@@ -15,12 +15,29 @@
     <main class="content-area">
       <!-- VIEW 1: ADD / EDIT -->
       <section id="view-add" data-view>
+        <div id="first-use-card" class="first-use-card" hidden>
+          <strong>أهلاً بيك في مصاريفي</strong>
+          <p>اكتب المبلغ، اختار الفئة، واضغط حفظ. كل حاجة بتتسجل على موبايلك بس.</p>
+          <button type="button" id="dismiss-first-use">تمام</button>
+        </div>
+
         <h1 id="form-title">مصروف جديد</h1>
         <form id="expense-form" novalidate>
           <div class="amount-group">
-            <input id="amount" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0">
+            <input id="amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0" dir="ltr" aria-label="المبلغ">
             <span class="currency-label">ج.م</span>
           </div>
+
+          <div class="quick-amounts" id="quick-amounts" role="group" aria-label="مبالغ سريعة">
+            <button type="button" class="quick-chip" data-amount="10">10</button>
+            <button type="button" class="quick-chip" data-amount="20">20</button>
+            <button type="button" class="quick-chip" data-amount="50">50</button>
+            <button type="button" class="quick-chip" data-amount="100">100</button>
+            <button type="button" class="quick-chip" data-amount="200">200</button>
+            <button type="button" class="quick-chip" data-amount="500">500</button>
+          </div>
+
+          <p class="entry-preview" id="entry-preview" hidden></p>
 
           <fieldset class="category-fieldset">
             <legend class="section-legend">الفئة</legend>
@@ -97,19 +114,40 @@
           </div>
 
           <p id="form-error" class="error" hidden></p>
-
-          <div class="form-actions">
-            <button id="save-btn" type="submit">حفظ</button>
-            <button id="cancel-edit-btn" type="button" hidden>إلغاء التعديل</button>
-          </div>
         </form>
+
+        <div class="form-actions-bar">
+          <button id="save-btn" type="button">حفظ</button>
+          <button id="cancel-edit-btn" type="button" hidden>إلغاء التعديل</button>
+        </div>
       </section>
 
       <!-- VIEW 2: LIST -->
       <section id="view-list" data-view hidden>
         <h1>المصاريف</h1>
+
+        <div class="month-switcher">
+          <button id="list-prev" type="button" class="ms-prev" aria-label="الشهر السابق">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+          </button>
+          <span id="list-month-label" class="ms-label"></span>
+          <button id="list-next" type="button" class="ms-next" aria-label="الشهر التالي">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+          </button>
+        </div>
+
+        <p class="month-total" id="list-month-total"></p>
+
+        <div class="search-box">
+          <input id="search-input" type="search" placeholder="دوّر في المصاريف" autocomplete="off" aria-label="بحث في المصاريف">
+        </div>
+
+        <div class="filter-chips" id="filter-chips" role="group" aria-label="فلتر الفئة"></div>
+
         <div id="expense-list"></div>
         <p id="empty-state" hidden>لسه مفيش مصاريف. ضيف أول مصروف!</p>
+        <p id="empty-month" hidden>مفيش مصاريف في الشهر ده.</p>
+        <p id="empty-filter" hidden>مفيش نتايج للبحث ده.</p>
 
         <template id="day-heading-tpl">
           <h2 class="day-heading">
@@ -132,7 +170,7 @@
             </div>
             <div class="item-actions">
               <button class="js-edit" type="button" aria-label="تعديل">✏️</button>
-              <button class="js-delete" type="button" aria-label="حذف">🗑️</button>
+              <button class="js-more" type="button" aria-label="خيارات أكتر">⋮</button>
             </div>
           </article>
         </template>
@@ -144,10 +182,20 @@
             <button id="confirm-no">إلغاء</button>
           </div>
         </dialog>
+
+        <dialog id="row-menu">
+          <div class="sheet-actions">
+            <button id="menu-duplicate" type="button">كرّر المصروف</button>
+            <button id="menu-delete" type="button" class="danger-btn">حذف</button>
+            <button id="menu-cancel" type="button">إلغاء</button>
+          </div>
+        </dialog>
       </section>
 
       <!-- VIEW 3: MONTH SUMMARY -->
       <section id="view-summary" data-view hidden>
+        <h1>الملخص</h1>
+
         <div class="segmented-control period-switch">
           <input type="radio" id="period-week" name="period" value="week">
           <label for="period-week">أسبوع</label>
@@ -157,15 +205,20 @@
         </div>
 
         <div class="month-switcher">
-          <button id="prev-month" aria-label="الفترة السابقة">›</button>
-          <span id="month-label"></span>
-          <button id="next-month" aria-label="الفترة التالية">‹</button>
+          <button id="prev-month" type="button" class="ms-prev" aria-label="الفترة السابقة">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+          </button>
+          <span id="month-label" class="ms-label"></span>
+          <button id="next-month" type="button" class="ms-next" aria-label="الفترة التالية">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+          </button>
         </div>
 
         <div class="summary-cards">
           <div class="summary-card total-card">
             <span id="summary-total-label" class="summary-card-label">إجمالي الشهر</span>
             <span id="month-total" class="summary-card-value"></span>
+            <span id="summary-count" class="summary-card-sub"></span>
           </div>
 
           <div class="split-cards">
@@ -180,9 +233,16 @@
           </div>
         </div>
 
-        <div id="category-breakdown" hidden></div>
+        <div id="category-breakdown" class="breakdown" hidden>
+          <h2 class="section-title">فلوسك راحت فين</h2>
+          <ul id="breakdown-list" class="breakdown-list"></ul>
+        </div>
       </section>
     </main>
+
+    <button id="fab-add" class="fab" type="button" aria-label="إضافة مصروف" hidden>
+      <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
 
     <nav class="bottom-nav">
       <button data-nav="add" class="active">إضافة</button>
