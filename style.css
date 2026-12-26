@@ -364,7 +364,15 @@ h1 {
   user-select: none;
 }
 
-.tile-icon { font-size: 20px; line-height: 1; }
+.tile-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--current-cat, var(--text-main));
+  height: 22px;
+}
+
+.tile-icon svg { display: block; }
 .tile-text { font-size: 13px; font-weight: 600; line-height: 1.25; }
 
 .cat-food-tile { --current-cat: var(--cat-food); --current-cat-bg: var(--cat-food-bg); }
@@ -571,17 +579,14 @@ h1 {
 
 .filter-chips {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  overflow-x: auto;
-  padding-bottom: 6px;
-  margin-bottom: 6px;
-  scrollbar-width: none;
+  margin-bottom: 10px;
 }
-
-.filter-chips::-webkit-scrollbar { display: none; }
 
 .filter-chip {
   flex: 0 0 auto;
+  max-width: 100%;
   min-height: 38px;
   padding: 6px 14px;
   border-radius: 999px;
@@ -685,6 +690,8 @@ h1 {
 .item-side small { font-size: 13px; color: var(--text-muted); }
 
 .item-actions { display: flex; gap: 0; }
+
+.item-actions button svg { display: block; }
 
 .item-actions button {
   min-width: 44px;

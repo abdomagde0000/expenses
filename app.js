@@ -14,6 +14,15 @@
     other: 'أخرى'
   };
   const CATEGORY_KEYS = Object.keys(CATEGORIES);
+  // Short labels for the filter chips; rows keep the full names.
+  const FILTER_LABELS = {
+    food: 'أكل',
+    transport: 'مواصلات',
+    fun: 'تسلية',
+    bills: 'فواتير',
+    gifts: 'هدايا',
+    other: 'أخرى'
+  };
   const METHODS = { cash: 'كاش', card: 'كارت' };
   const MAX_AMOUNT = 100000000;
   const MAX_NOTE = 200;
@@ -569,7 +578,7 @@
       filterChips.appendChild(btn);
     };
     make('all', 'الكل');
-    CATEGORY_KEYS.forEach((key) => make(key, CATEGORIES[key]));
+    CATEGORY_KEYS.forEach((key) => make(key, FILTER_LABELS[key] || CATEGORIES[key]));
   }
 
   function matchesQuery(item, query) {
@@ -664,10 +673,6 @@
     if (!chip) return;
     listCategory = chip.dataset.category;
     renderList();
-    const active = filterChips.querySelector('.filter-chip.active');
-    if (active && active.scrollIntoView) {
-      active.scrollIntoView({ block: 'nearest', inline: 'center' });
-    }
   });
 
   $('#list-prev').addEventListener('click', () => {
