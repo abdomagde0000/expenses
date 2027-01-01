@@ -50,7 +50,7 @@
   let currentView = 'add';
   let currentAccount = 'personal';
   let acctFormMode = 'note';
-  let summaryPeriod = 'month'; // 'month' | 'week'
+  let summaryPeriod = 'day'; // 'day' | 'week' | 'month' | 'year'
   let summaryRef = new Date();  // any date inside the period being viewed
   let listRef = new Date();     // any date inside the month shown on the list
   let listCategory = 'all';
@@ -85,6 +85,13 @@
   }
 
   function periodRange(period, ref) {
+    if (period === 'day') {
+      const start = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate());
+      return { start: start, end: start };
+    }
+    if (period === 'year') {
+      return { start: new Date(ref.getFullYear(), 0, 1), end: new Date(ref.getFullYear(), 11, 31) };
+    }
     if (period === 'week') {
       const start = weekStart(ref);
       const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6);
@@ -1647,11 +1654,25 @@
 
   $('#account-back').addEventListener('click', () => setView('income'));
 
-  // ---------- Summary ----------
+  // ---------- Summary: four periods ----------
   const breakdownEl = $('#category-breakdown');
   const breakdownList = $('#breakdown-list');
-  const acctBreakdownEl = $('#account-breakdown');
-  const acctBreakdownList = $('#account-breakdown-list');
+  const PERIODS = ['day', 'week', 'month', 'year'];
+
+  function formatPeriodLabel(period, range) {
+    if (period === 'day') {
+      const sameYear = range.start.getFullYear() === new Date().getFullYear();
+      return safeLocale(
+        () => range.start.toLocaleDateString(LOCALE, sameYear
+          ? { weekday: 'long', day: 'numeric', month: 'long' }
+          : { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).replace(/[،,]/g, ''),
+        dayKey(range.start)
+      );
+    }
+    if (period === 'week') return formatWeekLabel(range.start, range.end);
+    if (period === 'month') return formatMonthLabel(range.start);
+    return String(range.start.getFullYear());
+  }
 
   function renderBars(container, wrapEl, rows, total) {
     container.textContent = '';
@@ -1701,37 +1722,72 @@
     const range = periodRange(summaryPeriod, summaryRef);
     const from = dayKey(range.start);
     const to = dayKey(range.end);
-    let total = 0;
+    let inc = 0;
+    let exp = 0;
     let cash = 0;
     let card = 0;
-    let count = 0;
     const byCategory = {};
-    const byAccount = {};
-    ACCOUNT_KEYS.forEach((k) => { byAccount[k] = 0; });
-    byAccount.none = 0;
+    const per = {};
+    ACCOUNT_KEYS.forEach((k) => { per[k] = { in: 0, out: 0 }; });
 
+    incomes.forEach((i) => {
+      const d = i.at.slice(0, 10);
+      if (d < from || d > to) return;
+      inc += i.amount;
+      ACCOUNT_KEYS.forEach((k) => { per[k].in += i.split[k] || 0; });
+    });
+    accountData.moves.forEach((m) => {
+      const d = m.at.slice(0, 10);
+      if (d < from || d > to) return;
+      if (m.delta >= 0) per[m.account].in += m.delta;
+      else per[m.account].out += -m.delta;
+    });
     expenses.forEach((e) => {
-      const day = e.paidAt.slice(0, 10);
-      if (day < from || day > to) return;
-      total += e.amount;
-      count += 1;
+      const d = e.paidAt.slice(0, 10);
+      if (d < from || d > to) return;
+      exp += e.amount;
       byCategory[e.category] = (byCategory[e.category] || 0) + e.amount;
-      if (isAccount(e.account)) byAccount[e.account] += e.amount;
-      else byAccount.none += e.amount;
+      if (isAccount(e.account)) per[e.account].out += e.amount;
       if (e.method === 'cash') cash += e.amount;
       else card += e.amount;
     });
 
-    $('#month-label').textContent = summaryPeriod === 'week'
-      ? formatWeekLabel(range.start, range.end)
-      : formatMonthLabel(range.start);
-    $('#summary-total-label').textContent = summaryPeriod === 'week' ? 'إجمالي الأسبوع' : 'إجمالي الشهر';
-    $('#month-total').textContent = money(total);
-    $('#summary-count').textContent = count
-      ? count + ' مصروف'
-      : 'مفيش مصاريف في الفترة دي';
-    $('#month-cash').textContent = money(cash);
-    $('#month-card').textContent = money(card);
+    const net = round2(inc - exp);
+    const netEl = $('#period-net');
+    netEl.textContent = money(net);
+    netEl.classList.toggle('is-negative', net < 0);
+    netEl.classList.toggle('is-positive', net > 0);
+    $('#period-in').textContent = money(inc);
+    $('#period-out').textContent = money(exp);
+    $('#period-label').textContent = formatPeriodLabel(summaryPeriod, range);
+    $('#period-cash').textContent = money(cash);
+    $('#period-card-pay').textContent = money(card);
+
+    const totals = accountTotals();
+    const list = $('#period-accounts');
+    list.textContent = '';
+    ACCOUNT_KEYS.forEach((key) => {
+      const p = per[key];
+      const li = document.createElement('li');
+      li.className = 'today-acct acc-' + key;
+
+      const name = document.createElement('span');
+      name.className = 'ta-name';
+      name.textContent = ACCOUNTS[key];
+
+      const flowEl = document.createElement('span');
+      flowEl.className = 'ta-flow';
+      flowEl.textContent = 'دخل ' + money(p.in) + ' · مصروف ' + money(p.out);
+
+      const bal = document.createElement('span');
+      bal.className = 'ta-balance';
+      bal.textContent = 'الرصيد ' + money(totals[key].balance);
+
+      li.appendChild(name);
+      li.appendChild(flowEl);
+      li.appendChild(bal);
+      list.appendChild(li);
+    });
 
     renderBars(
       breakdownList,
@@ -1740,55 +1796,48 @@
         .map((key) => ({ key: key, label: CATEGORIES[key], amount: byCategory[key] || 0, cls: 'cat-' + key }))
         .filter((row) => row.amount > 0)
         .sort((a, b) => b.amount - a.amount),
-      total
+      exp
     );
 
-    const acctRows = ACCOUNT_KEYS
-      .map((key) => ({ key: key, label: ACCOUNTS[key], amount: byAccount[key], cls: 'acc-' + key }))
-      .filter((row) => row.amount > 0);
-    if (byAccount.none > 0) {
-      acctRows.push({ key: 'none', label: 'غير محدد', amount: byAccount.none, cls: 'acc-none' });
-    }
-    acctRows.sort((a, b) => b.amount - a.amount);
-    renderBars(acctBreakdownList, acctBreakdownEl, acctRows, total);
-
     const current = periodRange(summaryPeriod, new Date());
-    $('#next-month').disabled = range.start >= current.start;
+    $('#next-period').disabled = range.start >= current.start;
 
     const radio = document.getElementById('period-' + summaryPeriod);
     if (radio) radio.checked = true;
   }
 
   function shiftPeriod(direction) {
-    if (summaryPeriod === 'week') {
-      summaryRef = new Date(summaryRef.getFullYear(), summaryRef.getMonth(), summaryRef.getDate() + 7 * direction);
-    } else {
-      summaryRef = new Date(summaryRef.getFullYear(), summaryRef.getMonth() + direction, 1);
-    }
+    const y = summaryRef.getFullYear();
+    const m = summaryRef.getMonth();
+    const d = summaryRef.getDate();
+    if (summaryPeriod === 'day') summaryRef = new Date(y, m, d + direction);
+    else if (summaryPeriod === 'week') summaryRef = new Date(y, m, d + 7 * direction);
+    else if (summaryPeriod === 'month') summaryRef = new Date(y, m + direction, 1);
+    else summaryRef = new Date(y + direction, 0, 1);
     renderSummary();
   }
 
-  $('#prev-month').addEventListener('click', () => shiftPeriod(-1));
+  $('#prev-period').addEventListener('click', () => shiftPeriod(-1));
 
-  $('#next-month').addEventListener('click', () => {
-    const next = periodRange(summaryPeriod, summaryPeriod === 'week'
-      ? new Date(summaryRef.getFullYear(), summaryRef.getMonth(), summaryRef.getDate() + 7)
-      : new Date(summaryRef.getFullYear(), summaryRef.getMonth() + 1, 1));
-    if (next.start > periodRange(summaryPeriod, new Date()).start) return;
+  $('#next-period').addEventListener('click', () => {
+    if ($('#next-period').disabled) return;
     shiftPeriod(1);
   });
 
   $$('input[name="period"]').forEach((radio) => {
     radio.addEventListener('change', () => {
       if (!radio.checked) return;
-      summaryPeriod = radio.value === 'week' ? 'week' : 'month';
+      if (PERIODS.indexOf(radio.value) === -1) return;
+      summaryPeriod = radio.value;
+      summaryRef = new Date();
       try { localStorage.setItem(PERIOD_KEY, summaryPeriod); } catch (e) { /* ignore */ }
       renderSummary();
     });
   });
 
   try {
-    if (localStorage.getItem(PERIOD_KEY) === 'week') summaryPeriod = 'week';
+    const stored = localStorage.getItem(PERIOD_KEY);
+    if (PERIODS.indexOf(stored) !== -1) summaryPeriod = stored;
   } catch (e) { /* ignore */ }
 
   // ---------- Wiring ----------

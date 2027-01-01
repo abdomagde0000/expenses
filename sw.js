@@ -1,6 +1,6 @@
 // Service worker: caches the app shell so the app works fully offline.
 // Bump CACHE_VERSION whenever any app file changes so phones pick up the update.
-const CACHE_VERSION = 'v7';
+const CACHE_VERSION = 'v9';
 const CACHE_NAME = 'masarefy-' + CACHE_VERSION;
 const APP_SHELL = [
   './',

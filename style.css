@@ -837,6 +837,8 @@ dialog#confirm-dialog p {
 /* Category breakdown */
 .breakdown { margin-top: 4px; }
 
+#category-breakdown { margin-top: 20px; }
+
 .breakdown-list { list-style: none; display: flex; flex-direction: column; gap: 12px; }
 
 .breakdown-row {
@@ -1351,4 +1353,149 @@ dialog#confirm-dialog p {
 @media (max-width: 360px) {
   .stat-value { font-size: 13px; }
   .acct-balance { font-size: 20px; }
+}
+
+/* ============ Summary: today first ============ */
+.period-card {
+  background-color: var(--surface-color);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.period-switch-4 label {
+  font-size: 14px;
+  min-height: 42px;
+}
+
+.period-net {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 0;
+  background-color: var(--surface-alt);
+  border-radius: var(--radius-md);
+}
+
+.net-label { font-size: 13px; font-weight: 600; color: var(--text-muted); }
+
+.net-value {
+  font-size: 30px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.net-value.is-positive { color: var(--accent); }
+.net-value.is-negative { color: var(--danger); }
+
+.today-flow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.flow-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background-color: var(--surface-alt);
+  min-width: 0;
+}
+
+.flow-label { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+.flow-value { font-size: 17px; font-weight: 700; color: var(--text-main); }
+.flow-in .flow-value { color: var(--accent); }
+.flow-out .flow-value { color: var(--danger); }
+
+.today-accounts {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.today-acct {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas:
+    "name balance"
+    "flow flow";
+  align-items: center;
+  gap: 2px 8px;
+  background-color: var(--surface-color);
+  border: 1px solid var(--border-color);
+  border-right: 4px solid var(--acc, var(--accent));
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+}
+
+.ta-name {
+  grid-area: name;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--acc, var(--text-muted));
+}
+
+.ta-flow {
+  grid-area: flow;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ta-balance {
+  grid-area: balance;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-main);
+  white-space: nowrap;
+}
+
+.mini-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.mini-card {
+  background-color: var(--surface-color);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mini-label { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+
+.mini-net {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mini-net.is-negative { color: var(--danger); }
+
+.mini-sub {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
