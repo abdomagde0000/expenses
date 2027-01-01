@@ -410,10 +410,6 @@
     return totals;
   }
 
-  function unassignedExpenses() {
-    return expenses.filter((e) => !isAccount(e.account));
-  }
-
   // ---------- Toast ----------
   let toastEl = null;
   let toastTimer = null;
@@ -1337,17 +1333,6 @@
       : 'لسه مفيش دخل مسجل الشهر ده';
 
     renderAccountCards();
-
-    const un = unassignedExpenses();
-    const hint = $('#legacy-hint');
-    if (un.length) {
-      const sum = un.reduce((s, e) => s + e.amount, 0);
-      hint.hidden = false;
-      hint.textContent = 'فيه ' + un.length + ' مصروف قديم مش متوزعين على حسابات (بإجمالي ' +
-        money(sum) + '). افتح المصروف واختار حسابه عشان يتحسب.';
-    } else {
-      hint.hidden = true;
-    }
 
     incomeListEl.textContent = '';
     incomeEmptyEl.hidden = incomes.length > 0;
